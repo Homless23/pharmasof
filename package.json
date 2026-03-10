@@ -1,0 +1,18 @@
+{
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite",
+        "build": "vite build",
+        "build:verify": "node scripts/verify_manifest.mjs",
+        "e2e:gate": "node scripts/e2e_gate.mjs",
+        "release:package": "powershell -ExecutionPolicy Bypass -File scripts/release_package.ps1",
+        "release:verify": "powershell -ExecutionPolicy Bypass -File scripts/deploy_verify.ps1"
+    },
+    "devDependencies": {
+        "playwright": "^1.54.2",
+        "axios": "^1.6.4",
+        "laravel-vite-plugin": "^1.0",
+        "vite": "^5.0"
+    }
+}

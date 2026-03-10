@@ -1,0 +1,10 @@
+{
+    "projectId":  "b909d2cb-aa09-4a7a-97ba-914cb7d1a04a",
+    "createdAt":  1773071274875,
+    "version":  "1.0",
+    "startupCommands":  [
+                            "composer install --no-interaction; php artisan serve --host=127.0.0.1 --port=8000",
+                            "npm ci; npm run dev -- --host 127.0.0.1 --port 5173"
+                        ],
+    "templateId":  "any"
+}
