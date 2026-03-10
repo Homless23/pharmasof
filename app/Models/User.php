@@ -14,6 +14,8 @@ class User extends Authenticatable
 {
     use HasFactory, Notifiable;
 
+    private array $_roleCache = [];
+
     /**
      * The attributes that are mass assignable.
      *
@@ -61,7 +63,13 @@ class User extends Authenticatable
 
     public function hasRole(string $roleName): bool
     {
-        return $this->roles()->where('name', $roleName)->exists();
+        if (! isset($this->_roleCache[$roleName])) {
+            $this->_roleCache[$roleName] = $this->roles()
+                ->where('name', $roleName)
+                ->exists();
+        }
+
+        return $this->_roleCache[$roleName];
     }
 
     protected static function booted(): void

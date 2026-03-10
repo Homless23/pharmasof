@@ -130,7 +130,7 @@
         </label>
         <label>
             Paid Amount
-            <input type="number" wire:model.live="tenderAmount" step="0.01" min="0" @disabled($tenderMethod === 'credit') @if($tenderMethod==='credit') title="Credit sale sets paid amount to 0" @endif>
+            <input type="number" wire:model.live="paidAmount" step="0.01" min="0" @disabled($tenderMethod === 'credit') @if($tenderMethod==='credit') title="Credit sale sets paid amount to 0" @endif>
         </label>
         @if ($tenderMethod !== 'credit' && $this->amountDue > 0)
             <p class="pos-hint">Collect remaining {{ $this->formatCurrency($this->amountDue) }} before checkout.</p>

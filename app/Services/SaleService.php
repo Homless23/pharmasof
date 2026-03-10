@@ -337,7 +337,11 @@ class SaleService
                 }
 
                 $this->inventory->adjustStock($batch, $qty);
-                $amount = round($qty * (float) $saleItem->unit_price, 2);
+                $originalLineTotal = (float) $saleItem->line_total;
+                $originalQty = max(1, (int) $saleItem->quantity);
+                $amount = round(
+                    ($originalLineTotal / $originalQty) * $qty, 2
+                );
                 $total += $amount;
 
                 $refund->items()->create([
@@ -486,7 +490,7 @@ class SaleService
         $paid = 0.0;
         $hasCredit = false;
         foreach ($tenders as $tender) {
-            if (! in_array($tender['method'], ['cash', 'card', 'mobile', 'credit', 'other'], true)) {
+            if (! in_array($tender['method'], ['cash', 'card', 'mobile', 'credit', 'esewa', 'bank_transfer', 'other'], true)) {
                 throw new RuntimeException('Unsupported payment method.');
             }
             if ((float) $tender['amount'] < 0) {

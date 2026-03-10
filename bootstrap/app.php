@@ -18,6 +18,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'licensed' => \App\Http\Middleware\EnsureLicensed::class,
             'role' => \App\Http\Middleware\EnsureRole::class,
+            'resolve.pharmacy' => \App\Http\Middleware\ResolveCurrentPharmacy::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {

@@ -11,6 +11,9 @@ class SaleReceiptController extends Controller
 {
     public function show(Request $request, Sale $sale, SettingService $settings)
     {
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
+        abort_if((int) $sale->pharmacy_id !== $pharmacyId, 403);
+
         $sale->load('items.batch.medicine', 'seller', 'pharmacy');
 
         return view('sales.receipt', [

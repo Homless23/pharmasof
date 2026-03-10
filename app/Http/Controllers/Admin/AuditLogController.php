@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\User;
+use App\Support\CurrentPharmacy;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -13,11 +14,15 @@ class AuditLogController extends Controller
 {
     public function index(Request $request)
     {
-        $query = $this->buildFilteredQuery($request);
+        $pharmacyId = $this->resolvePharmacyId($request);
+        $query = $this->buildFilteredQuery($request, $pharmacyId);
 
         return view('admin.audit-logs.index', [
             'rows' => $query->paginate(100)->withQueryString(),
-            'users' => User::query()->orderBy('name')->get(['id', 'name', 'email']),
+            'users' => User::query()
+                ->where('pharmacy_id', $pharmacyId)
+                ->orderBy('name')
+                ->get(['id', 'name', 'email']),
             'filters' => [
                 'user_id' => $request->query('user_id'),
                 'event' => $request->query('event'),
@@ -30,7 +35,8 @@ class AuditLogController extends Controller
 
     public function exportCsv(Request $request): StreamedResponse
     {
-        $rows = $this->buildFilteredQuery($request)->limit(5000)->get()->map(fn (ActivityLog $row): array => [
+        $pharmacyId = $this->resolvePharmacyId($request);
+        $rows = $this->buildFilteredQuery($request, $pharmacyId)->limit(5000)->get()->map(fn (ActivityLog $row): array => [
             'time' => (string) $row->created_at,
             'user' => (string) ($row->user?->name ?? 'system'),
             'event' => (string) $row->event,
@@ -67,7 +73,8 @@ class AuditLogController extends Controller
 
     public function exportPdf(Request $request)
     {
-        $rows = $this->buildFilteredQuery($request)->limit(2000)->get();
+        $pharmacyId = $this->resolvePharmacyId($request);
+        $rows = $this->buildFilteredQuery($request, $pharmacyId)->limit(2000)->get();
         $mappedRows = $rows->map(fn (ActivityLog $row): array => [
             'time' => (string) $row->created_at,
             'user' => (string) ($row->user?->name ?? 'system'),
@@ -97,9 +104,12 @@ class AuditLogController extends Controller
         return $pdf->download('audit_logs_'.now()->format('Ymd_His').'.pdf');
     }
 
-    private function buildFilteredQuery(Request $request)
+    private function buildFilteredQuery(Request $request, int $pharmacyId)
     {
-        $query = ActivityLog::query()->with('user')->orderByDesc('created_at');
+        $query = ActivityLog::query()
+            ->where('pharmacy_id', $pharmacyId)
+            ->with('user')
+            ->orderByDesc('created_at');
 
         if ($request->filled('user_id')) {
             $query->where('user_id', (int) $request->query('user_id'));
@@ -118,5 +128,16 @@ class AuditLogController extends Controller
         }
 
         return $query;
+    }
+
+    private function resolvePharmacyId(Request $request): int
+    {
+        $pharmacyId = (int) ($request->session()->get('pharmacy_id')
+            ?: $request->user()?->pharmacy_id
+            ?: app(CurrentPharmacy::class)->id());
+
+        app(CurrentPharmacy::class)->set($pharmacyId ?: null);
+
+        return $pharmacyId;
     }
 }

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Models\Pharmacy;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -11,43 +10,42 @@ class UserSeeder extends Seeder
 {
     public function run(): void
     {
-        $pharmacy = Pharmacy::query()->firstOrCreate(
-            ['code' => 'MAIN'],
-            ['name' => 'Default Pharmacy', 'is_active' => true]
-        );
-
-        $roles = [
-            'Owner' => null,
-            'Cashier' => null,
-            'Inventory' => null,
+        $roleNames = [
+            'Owner',
+            'Manager',
+            'Cashier',
+            'Pharmacist',
+            'Inventory Manager',
         ];
 
-        foreach ($roles as $name => $_) {
-            $role = Role::query()->firstOrCreate(
-                ['name' => $name, 'guard_name' => 'web'],
-                ['description' => $name . ' role']
+        foreach ($roleNames as $name) {
+            Role::query()->firstOrCreate(
+                ['name' => $name],
+                [
+                    'guard_name' => 'web',
+                    'description' => $name . ' role',
+                ]
             );
-            $roles[$name] = $role;
         }
 
         $users = [
             [
-                'name' => 'Owner',
+                'name' => 'Test Owner',
                 'email' => 'owner@test.com',
                 'password' => 'test1234',
                 'role' => 'Owner',
             ],
             [
-                'name' => 'Cashier',
+                'name' => 'Test Cashier',
                 'email' => 'cashier@test.com',
                 'password' => 'test1234',
                 'role' => 'Cashier',
             ],
             [
-                'name' => 'Inventory Manager',
+                'name' => 'Test Inventory',
                 'email' => 'inventory@test.com',
                 'password' => 'test1234',
-                'role' => 'Inventory',
+                'role' => 'Inventory Manager',
             ],
         ];
 
@@ -55,17 +53,16 @@ class UserSeeder extends Seeder
             $user = User::query()->firstOrCreate(
                 ['email' => $data['email']],
                 [
-                    'pharmacy_id' => $pharmacy->id,
+                    'pharmacy_id' => 1,
                     'name' => $data['name'],
                     'password' => $data['password'],
                 ]
             );
 
-            $role = $roles[$data['role']] ?? null;
-            if ($role) {
-                $user->roles()->syncWithoutDetaching([$role->id]);
+            $roleId = Role::query()->where('name', $data['role'])->value('id');
+            if ($roleId) {
+                $user->roles()->syncWithoutDetaching([$roleId]);
             }
         }
     }
 }
-

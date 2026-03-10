@@ -11,9 +11,12 @@ class PosQueueController extends Controller
 {
     public function index()
     {
+        $pharmacyId = app(CurrentPharmacy::class)->id();
+
         return view('admin.pos-queue.index', [
             'rows' => PosCheckoutQueue::query()
                 ->with('sale')
+                ->when($pharmacyId, fn ($query) => $query->where('pharmacy_id', $pharmacyId))
                 ->orderByRaw("FIELD(status, 'pending', 'failed', 'processing', 'processed')")
                 ->orderByDesc('created_at')
                 ->limit(300)
@@ -23,6 +26,9 @@ class PosQueueController extends Controller
 
     public function replayOne(PosCheckoutQueue $queue, PosQueueService $service)
     {
+        if ((int) $queue->pharmacy_id !== (int) app(CurrentPharmacy::class)->id()) {
+            abort(404);
+        }
         $service->replayOne($queue);
         return redirect()->route('admin.pos-queue.index')->with('status', "Queue #{$queue->id} replay attempted.");
     }

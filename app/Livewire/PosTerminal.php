@@ -44,6 +44,8 @@ class PosTerminal extends Component
 
     public float $tenderAmount = 0;
 
+    public float $paidAmount = 0;
+
     public string $holdLabel = '';
 
     public string $barcode = '';
@@ -242,6 +244,7 @@ class PosTerminal extends Component
         $this->tenders = [];
         $this->tenderMethod = 'cash';
         $this->tenderAmount = 0;
+        $this->paidAmount = 0;
         $this->prescriptionId = null;
         $this->approvedBy = null;
         $this->approvalReason = '';
@@ -301,6 +304,7 @@ class PosTerminal extends Component
             $this->tenders = [];
             $this->tenderMethod = 'cash';
             $this->tenderAmount = 0;
+            $this->paidAmount = 0;
             $this->prescriptionId = null;
             $this->warnings = [];
             $this->checkoutToken = (string) Str::uuid();
@@ -314,9 +318,9 @@ class PosTerminal extends Component
                     'lines' => $this->getBaseCart(),
                     'bill_discount' => $this->getBaseBillDiscount(),
                     'sold_by' => Auth::id(),
-                    'approved_by' => $this->approvalRequired ? $this->approvedBy : null,
-                    'approval_reason' => $this->approvalRequired ? $this->approvalReason : null,
-                    'approval_password' => $this->approvalRequired ? $this->approvalPassword : null,
+                    'approved_by' => $requiresApproval ? $this->approvedBy : null,
+                    'approval_reason' => $requiresApproval ? $this->approvalReason : null,
+                    'approval_password' => $requiresApproval ? $this->approvalPassword : null,
                     'sold_at' => $this->soldAt ?: null,
                     'tenders' => $this->getBaseTenders(),
                     'prescription_id' => $this->prescriptionId,
@@ -333,6 +337,7 @@ class PosTerminal extends Component
                 $this->tenders = [];
                 $this->tenderMethod = 'cash';
                 $this->tenderAmount = 0;
+                $this->paidAmount = 0;
                 $this->prescriptionId = null;
                 $this->warnings = [];
                 $this->checkoutToken = (string) Str::uuid();
@@ -386,6 +391,7 @@ class PosTerminal extends Component
             return collect();
         }
         return Medicine::query()
+            ->where('pharmacy_id', app(\App\Support\CurrentPharmacy::class)->id())
             ->where('is_active', true)
             ->where(function ($query): void {
                 $terms = array_filter(explode(' ', trim($this->query)));
@@ -417,7 +423,25 @@ class PosTerminal extends Component
     public function getQuoteProperty(SaleService $sales): array
     {
         try {
-            return $sales->quote(array_values($this->cart), $this->billDiscount);
+            $rate = $this->getCurrencyRate();
+            $baseQuote = $sales->quote(
+                $this->getBaseCart(),
+                $this->getBaseBillDiscount()
+            );
+            return [
+                'subtotal' => round(
+                    $baseQuote['subtotal'] * $rate, 2
+                ),
+                'tax_amount' => round(
+                    $baseQuote['tax_amount'] * $rate, 2
+                ),
+                'discount_amount' => round(
+                    $baseQuote['discount_amount'] * $rate, 2
+                ),
+                'total_amount' => round(
+                    $baseQuote['total_amount'] * $rate, 2
+                ),
+            ];
         } catch (Throwable) {
             return ['subtotal' => 0, 'tax_amount' => 0, 'discount_amount' => 0, 'total_amount' => 0];
         }
@@ -555,17 +579,26 @@ class PosTerminal extends Component
         $this->highTotalConfirmed = false;
         if ($this->tenderMethod === 'credit') {
             $this->tenderAmount = 0;
+            $this->paidAmount = 0;
             return;
         }
 
         if ($this->tenderAmount <= 0) {
             $this->tenderAmount = (float) $this->getAmountDueProperty();
+            $this->paidAmount = $this->tenderAmount;
         }
     }
 
     public function updatedTenderAmount($value): void
     {
         $this->tenderAmount = max(0.0, round((float) $value, 2));
+        $this->paidAmount = $this->tenderAmount;
+    }
+
+    public function updatedPaidAmount($value): void
+    {
+        $this->paidAmount = max(0.0, round((float) $value, 2));
+        $this->tenderAmount = $this->paidAmount;
     }
 
     private function activeTenders(): array
@@ -592,6 +625,7 @@ class PosTerminal extends Component
         ];
         $this->tenderMethod = 'cash';
         $this->tenderAmount = $this->getAmountDueProperty();
+        $this->paidAmount = $this->tenderAmount;
     }
 
     public function removeTender(int $index): void
@@ -599,12 +633,14 @@ class PosTerminal extends Component
         unset($this->tenders[$index]);
         $this->tenders = array_values($this->tenders);
         $this->tenderAmount = $this->getAmountDueProperty();
+        $this->paidAmount = $this->tenderAmount;
     }
 
     public function setQuickCash(float $amount): void
     {
         $this->tenderMethod = 'cash';
         $this->tenderAmount = $amount;
+        $this->paidAmount = $this->tenderAmount;
         $this->addTender();
     }
 
@@ -627,6 +663,7 @@ class PosTerminal extends Component
         $this->tenders = [];
         $this->tenderMethod = 'cash';
         $this->tenderAmount = 0;
+        $this->paidAmount = 0;
         $this->prescriptionId = null;
         $this->holdLabel = '';
         $this->highTotalConfirmed = false;
@@ -671,6 +708,7 @@ class PosTerminal extends Component
 
         $this->tenderMethod = 'cash';
         $this->tenderAmount = $this->getAmountDueProperty();
+        $this->paidAmount = $this->tenderAmount;
         $this->prescriptionId = isset($payload['prescription_id']) ? (int) $payload['prescription_id'] : null;
         $this->highTotalConfirmed = false;
         session()->flash('status', 'Hold cart resumed.');

@@ -6,6 +6,7 @@ use App\Models\Medicine;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Services\PurchaseService;
+use App\Support\CurrentPharmacy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -18,7 +19,10 @@ class PurchaseOrderController extends Controller
         ]);
 
         $paymentStatus = $validated['payment_status'] ?? null;
-        $query = PurchaseOrder::query()->with('supplier');
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
+        $query = PurchaseOrder::query()
+            ->where('pharmacy_id', $pharmacyId)
+            ->with('supplier');
         if ($paymentStatus) {
             $query->where('payment_status', $paymentStatus);
         }
@@ -30,10 +34,21 @@ class PurchaseOrderController extends Controller
                 ->get(),
             'paymentStatus' => $paymentStatus,
             'paymentStatusCounts' => [
-                'all' => PurchaseOrder::query()->count(),
-                'unpaid' => PurchaseOrder::query()->where('payment_status', 'unpaid')->count(),
-                'partial' => PurchaseOrder::query()->where('payment_status', 'partial')->count(),
-                'paid' => PurchaseOrder::query()->where('payment_status', 'paid')->count(),
+                'all' => PurchaseOrder::query()
+                    ->where('pharmacy_id', $pharmacyId)
+                    ->count(),
+                'unpaid' => PurchaseOrder::query()
+                    ->where('pharmacy_id', $pharmacyId)
+                    ->where('payment_status', 'unpaid')
+                    ->count(),
+                'partial' => PurchaseOrder::query()
+                    ->where('pharmacy_id', $pharmacyId)
+                    ->where('payment_status', 'partial')
+                    ->count(),
+                'paid' => PurchaseOrder::query()
+                    ->where('pharmacy_id', $pharmacyId)
+                    ->where('payment_status', 'paid')
+                    ->count(),
             ],
         ]);
     }
@@ -41,8 +56,16 @@ class PurchaseOrderController extends Controller
     public function create()
     {
         return view('purchases.create', [
-            'suppliers' => Supplier::query()->where('is_active', true)->orderBy('name')->get(),
-            'medicines' => Medicine::query()->where('is_active', true)->orderBy('name')->get(),
+            'suppliers' => Supplier::query()
+                ->where('pharmacy_id', (int) app(CurrentPharmacy::class)->id())
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(),
+            'medicines' => Medicine::query()
+                ->where('pharmacy_id', (int) app(CurrentPharmacy::class)->id())
+                ->where('is_active', true)
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 
@@ -92,6 +115,8 @@ class PurchaseOrderController extends Controller
 
     public function show(PurchaseOrder $purchaseOrder)
     {
+        abort_if($purchaseOrder->pharmacy_id !== (int) app(CurrentPharmacy::class)->id(), 403);
+
         return view('purchases.show', [
             'row' => $purchaseOrder->load('supplier', 'items.medicine', 'payments.paidBy'),
         ]);
@@ -99,12 +124,16 @@ class PurchaseOrderController extends Controller
 
     public function approve(PurchaseOrder $purchaseOrder, Request $request, PurchaseService $service): RedirectResponse
     {
+        abort_if($purchaseOrder->pharmacy_id !== (int) app(CurrentPharmacy::class)->id(), 403);
+
         $service->approveOrder($purchaseOrder, (int) $request->user()->id);
         return redirect()->route('purchases.show', $purchaseOrder)->with('status', 'Purchase order approved.');
     }
 
     public function receive(PurchaseOrder $purchaseOrder, Request $request, PurchaseService $service): RedirectResponse
     {
+        abort_if($purchaseOrder->pharmacy_id !== (int) app(CurrentPharmacy::class)->id(), 403);
+
         $validated = $request->validate([
             'receive_item_id' => ['required', 'array'],
             'receive_item_id.*' => ['required', 'integer'],
@@ -139,6 +168,8 @@ class PurchaseOrderController extends Controller
 
     public function pay(PurchaseOrder $purchaseOrder, Request $request, PurchaseService $service): RedirectResponse
     {
+        abort_if($purchaseOrder->pharmacy_id !== (int) app(CurrentPharmacy::class)->id(), 403);
+
         $validated = $request->validate([
             'amount' => ['required', 'numeric', 'min:0.01'],
             'payment_method' => ['required', 'in:cash,bank,card,mobile,other'],

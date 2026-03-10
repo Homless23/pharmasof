@@ -16,13 +16,25 @@ class ActivityLogServiceTest extends TestCase
             'updated',
             'patients',
             104,
-            ['first_name' => 'John', 'phone_number' => '1234567890'],
-            ['first_name' => 'Jane', 'phone_number' => '0987654321'],
+            [
+                'first_name' => 'John',
+                'phone_number' => '1234567890',
+                'medical_history' => 'Hypertension',
+                'allergies' => 'Penicillin',
+            ],
+            [
+                'first_name' => 'Jane',
+                'phone_number' => '0987654321',
+                'medical_history' => 'Diabetes',
+                'allergies' => 'Sulfa',
+            ],
         );
 
         $row = \App\Models\ActivityLog::query()->firstOrFail();
         $this->assertSame('[MASKED]', $row->old_values['first_name']);
         $this->assertSame('[MASKED]', $row->new_values['phone_number']);
+        $this->assertSame('[MASKED]', $row->old_values['medical_history']);
+        $this->assertSame('[MASKED]', $row->new_values['allergies']);
         $this->assertStringContainsString('Patient #104', $row->summary);
     }
 }

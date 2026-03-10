@@ -53,8 +53,11 @@ class MedicineController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
         $validated = $request->validate([
-            'sku' => ['required', 'string', 'max:64', Rule::unique('medicines', 'sku')],
+            'sku' => ['required', 'string', 'max:64', Rule::unique('medicines', 'sku')
+                ->where('pharmacy_id', $pharmacyId)
+            ],
             'name' => ['required', 'string', 'max:150'],
             'generic_name' => ['nullable', 'string', 'max:150'],
             'dosage_form' => ['nullable', 'string', 'max:100'],
@@ -81,8 +84,12 @@ class MedicineController extends Controller
 
     public function update(Medicine $medicine, Request $request): RedirectResponse
     {
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
         $validated = $request->validate([
-            'sku' => ['required', 'string', 'max:64', Rule::unique('medicines', 'sku')->ignore($medicine->id)],
+            'sku' => ['required', 'string', 'max:64', Rule::unique('medicines', 'sku')
+                ->where('pharmacy_id', $pharmacyId)
+                ->ignore($medicine->id)
+            ],
             'name' => ['required', 'string', 'max:150'],
             'generic_name' => ['nullable', 'string', 'max:150'],
             'dosage_form' => ['nullable', 'string', 'max:100'],
@@ -109,6 +116,11 @@ class MedicineController extends Controller
 
     public function toggleStatus(Medicine $medicine): RedirectResponse
     {
+        abort_if(
+            $medicine->pharmacy_id !== app(CurrentPharmacy::class)->id(),
+            403
+        );
+
         $medicine->update(['is_active' => ! (bool) $medicine->is_active]);
 
         return redirect()->route('medicines.index', ['include_archived' => request()->boolean('include_archived') ? 1 : 0])

@@ -8,6 +8,7 @@ use App\Models\Patient;
 use App\Models\Pharmacy;
 use App\Models\Sale;
 use App\Models\SaleItem;
+use App\Models\User;
 use App\Services\RefillReminderService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -33,6 +34,13 @@ class RefillReminderServiceTest extends TestCase
             'first_name' => $first,
             'last_name' => $last,
             'is_active' => true,
+        ]);
+    }
+
+    private function createSeller(Pharmacy $pharmacy): User
+    {
+        return User::factory()->create([
+            'pharmacy_id' => $pharmacy->id,
         ]);
     }
 
@@ -62,6 +70,7 @@ class RefillReminderServiceTest extends TestCase
 
     private function createPatientSale(
         Pharmacy $pharmacy,
+        User $seller,
         Patient $patient,
         Medicine $medicine,
         int $quantity,
@@ -70,7 +79,7 @@ class RefillReminderServiceTest extends TestCase
         $sale = Sale::query()->create([
             'pharmacy_id' => $pharmacy->id,
             'sale_number' => 'S-' . uniqid(),
-            'sold_by' => 1,
+            'sold_by' => $seller->id,
             'patient_id' => $patient->id,
             'subtotal' => $quantity * 2,
             'total_amount' => $quantity * 2,
@@ -95,11 +104,12 @@ class RefillReminderServiceTest extends TestCase
     public function test_patient_due_for_refill_appears_in_results(): void
     {
         $pharmacy = $this->seedPharmacy();
+        $seller = $this->createSeller($pharmacy);
         $patient = $this->createPatient($pharmacy, 'Alice', 'Johnson');
         $medicine = $this->createMedicineAndBatch($pharmacy, 'REFILL-001', 'Daily Med');
 
         // Sale 25 days ago for qty 30 → refill date = 25 + 30 = 5 days from now
-        $this->createPatientSale($pharmacy, $patient, $medicine, 30, 25);
+        $this->createPatientSale($pharmacy, $seller, $patient, $medicine, 30, 25);
 
         $service = new RefillReminderService();
         $results = $service->getPatientsNeedingRefills($pharmacy->id, 7);
@@ -115,11 +125,12 @@ class RefillReminderServiceTest extends TestCase
     public function test_patient_not_due_is_excluded(): void
     {
         $pharmacy = $this->seedPharmacy();
+        $seller = $this->createSeller($pharmacy);
         $patient = $this->createPatient($pharmacy, 'Bob', 'Smith');
         $medicine = $this->createMedicineAndBatch($pharmacy, 'REFILL-002', 'Long Supply Med');
 
         // Sale 5 days ago for qty 30 → refill date = 5 + 30 = 25 days from now
-        $this->createPatientSale($pharmacy, $patient, $medicine, 30, 5);
+        $this->createPatientSale($pharmacy, $seller, $patient, $medicine, 30, 5);
 
         $service = new RefillReminderService();
         $results = $service->getPatientsNeedingRefills($pharmacy->id, 7);
@@ -130,13 +141,14 @@ class RefillReminderServiceTest extends TestCase
     public function test_multiple_medicines_produce_separate_entries(): void
     {
         $pharmacy = $this->seedPharmacy();
+        $seller = $this->createSeller($pharmacy);
         $patient = $this->createPatient($pharmacy, 'Carlos', 'Garcia');
         $medA = $this->createMedicineAndBatch($pharmacy, 'MULTI-A', 'Medicine A');
         $medB = $this->createMedicineAndBatch($pharmacy, 'MULTI-B', 'Medicine B');
 
         // Both medicines due for refill within 7 days
-        $this->createPatientSale($pharmacy, $patient, $medA, 28, 25);
-        $this->createPatientSale($pharmacy, $patient, $medB, 27, 24);
+        $this->createPatientSale($pharmacy, $seller, $patient, $medA, 28, 25);
+        $this->createPatientSale($pharmacy, $seller, $patient, $medB, 27, 24);
 
         $service = new RefillReminderService();
         $results = $service->getPatientsNeedingRefills($pharmacy->id, 7);
@@ -149,13 +161,14 @@ class RefillReminderServiceTest extends TestCase
     public function test_walk_in_sale_without_patient_is_excluded(): void
     {
         $pharmacy = $this->seedPharmacy();
+        $seller = $this->createSeller($pharmacy);
         $medicine = $this->createMedicineAndBatch($pharmacy, 'WALKIN-001', 'Walk In Med');
 
         // Sale without patient_id (walk-in customer)
         $sale = Sale::query()->create([
             'pharmacy_id' => $pharmacy->id,
             'sale_number' => 'S-WALKIN',
-            'sold_by' => 1,
+            'sold_by' => $seller->id,
             'patient_id' => null,
             'subtotal' => 60,
             'total_amount' => 60,

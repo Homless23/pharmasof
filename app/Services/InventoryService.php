@@ -55,14 +55,30 @@ class InventoryService
 
     public function adjustStock(Batch $batch, int $deltaQty): Batch
     {
-        $next = $batch->quantity_remaining + $deltaQty;
-        if ($next < 0) {
-            throw new RuntimeException('Negative stock is not allowed.');
+        if ($deltaQty < 0) {
+            $affected = Batch::query()
+                ->whereKey($batch->id)
+                ->where('quantity_remaining', '>=', abs($deltaQty))
+                ->update([
+                    'quantity_remaining' => DB::raw(
+                        "quantity_remaining + ($deltaQty)"
+                    )
+                ]);
+            if ($affected === 0) {
+                throw new RuntimeException(
+                    'Negative stock is not allowed.'
+                );
+            }
+        } else {
+            Batch::query()
+                ->whereKey($batch->id)
+                ->update([
+                    'quantity_remaining' => DB::raw(
+                        "quantity_remaining + ($deltaQty)"
+                    )
+                ]);
         }
-
-        $batch->quantity_remaining = $next;
-        $batch->save();
-
+        $batch->refresh();
         return $batch;
     }
 }

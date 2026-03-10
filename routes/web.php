@@ -19,6 +19,7 @@ use App\Models\Batch;
 use App\Models\Medicine;
 use App\Models\Prescription;
 use App\Models\Sale;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 $installLocked = file_exists(storage_path('app/installed.lock'));
@@ -35,7 +36,7 @@ Route::middleware('guest')->group(function (): void {
 });
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-Route::middleware(['licensed', 'auth'])->group(function (): void {
+Route::middleware(['licensed', 'auth', 'resolve.pharmacy'])->group(function (): void {
     Route::get('/', function () {
         return redirect('/dashboard');
     });
@@ -44,16 +45,29 @@ Route::middleware(['licensed', 'auth'])->group(function (): void {
         $pharmacyId = auth()->user()->pharmacy_id;
 
         return view('dashboard', [
-            'todaySales' => Sale::query()->whereDate('sold_at', today())->sum('total_amount'),
+            'todaySales' => Sale::query()
+                ->where('pharmacy_id', $pharmacyId)
+                ->whereDate('sold_at', today())
+                ->sum('total_amount'),
             'lowStockItems' => Medicine::query()
+                ->where('pharmacy_id', $pharmacyId)
                 ->where('is_active', true)
                 ->where('reorder_level', '>', 0)
-                ->get()
-                ->filter(fn (Medicine $medicine): bool => $medicine->batches()->sum('quantity_remaining') <= $medicine->reorder_level)
-                ->sortByDesc('reorder_level')
-                ->take(10),
+                ->withSum([
+                    'batches as total_stock' => function ($q) {
+                        $q->where('quantity_remaining', '>', 0)
+                            ->whereDate('expiry_date', '>=',
+                                today()->toDateString());
+                    }
+                ], 'quantity_remaining')
+                ->having('total_stock', '<=',
+                    DB::raw('reorder_level'))
+                ->orderByDesc('reorder_level')
+                ->take(10)
+                ->get(),
             'expiringBatches' => Batch::query()
                 ->with('medicine')
+                ->where('pharmacy_id', $pharmacyId)
                 ->where('quantity_remaining', '>', 0)
                 ->whereDate('expiry_date', '<=', now()->addDays(60)->toDateString())
                 ->whereDate('expiry_date', '>=', today()->toDateString())

@@ -7,8 +7,10 @@ use App\Models\InternalNotification;
 use App\Models\Supplier;
 use App\Models\VendorChat;
 use App\Services\SettingService;
+use App\Support\CurrentPharmacy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class ModuleController extends Controller
 {
@@ -84,6 +86,11 @@ class ModuleController extends Controller
 
     public function toggleContact(BusinessContact $contact): RedirectResponse
     {
+        abort_if(
+            $contact->pharmacy_id !== app(CurrentPharmacy::class)->id(),
+            403
+        );
+
         $contact->update(['is_active' => ! (bool) $contact->is_active]);
         return redirect()->route('modules.show', 'contacts')->with('status', 'Contact status updated.');
     }
@@ -123,9 +130,14 @@ class ModuleController extends Controller
     public function storeVendorChat(Request $request): RedirectResponse
     {
         $this->ensureRole($request, ['Owner', 'Manager', 'Pharmacist']);
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
 
         $validated = $request->validate([
-            'supplier_id' => ['nullable', 'integer', 'exists:suppliers,id'],
+            'supplier_id' => [
+                'nullable',
+                'integer',
+                Rule::exists('suppliers', 'id')->where('pharmacy_id', $pharmacyId),
+            ],
             'direction' => ['required', 'in:outbound,inbound'],
             'subject' => ['nullable', 'string', 'max:180'],
             'message' => ['required', 'string', 'max:3000'],
@@ -164,8 +176,14 @@ class ModuleController extends Controller
 
     private function showContacts()
     {
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
+
         return view('modules.contacts', [
-            'rows' => BusinessContact::query()->orderBy('name')->limit(400)->get(),
+            'rows' => BusinessContact::query()
+                ->where('pharmacy_id', $pharmacyId)
+                ->orderBy('name')
+                ->limit(400)
+                ->get(),
         ]);
     }
 

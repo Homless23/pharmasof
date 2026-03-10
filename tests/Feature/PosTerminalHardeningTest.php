@@ -185,6 +185,15 @@ class PosTerminalHardeningTest extends TestCase
         $this->assertSame(1, Sale::query()->count());
     }
 
+    public function test_paid_amount_input_is_bound_to_paid_amount_property(): void
+    {
+        [$user] = $this->seedCashier();
+
+        Livewire::actingAs($user)
+            ->test(PosTerminal::class)
+            ->assertSee('wire:model.live="paidAmount"', false);
+    }
+
     private function seedCashier(): array
     {
         $pharmacy = Pharmacy::query()->firstOrFail();

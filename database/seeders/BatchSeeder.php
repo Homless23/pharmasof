@@ -11,43 +11,44 @@ class BatchSeeder extends Seeder
 {
     public function run(): void
     {
-        $medicines = Medicine::query()->get();
+        $medicines = Medicine::query()->orderBy('id')->get();
 
-        foreach ($medicines as $medicine) {
-            $baseSelling = 100.0;
+        foreach ($medicines as $index => $medicine) {
+            $sellingPrice = $this->priceForIndex($index);
 
-            // Batch 1: long expiry, healthy stock
-            $this->createBatch($medicine, 'A-' . $medicine->id, now()->addYears(2), 100, $baseSelling);
-
-            // Batch 2: 3 months to expiry, moderate stock
-            $this->createBatch($medicine, 'B-' . $medicine->id, now()->addMonths(3), 15, $baseSelling);
-
-            // Batch 3: 1 month to expiry, low stock
-            $this->createBatch($medicine, 'C-' . $medicine->id, now()->addMonth(), 5, $baseSelling);
+            $this->createBatch($medicine, 'A-' . $medicine->id, now()->addYears(2), 100, $sellingPrice);
+            $this->createBatch($medicine, 'B-' . $medicine->id, now()->addMonths(3), 15, $sellingPrice);
+            $this->createBatch($medicine, 'C-' . $medicine->id, now()->addMonth(), 5, $sellingPrice);
         }
     }
 
-    private function createBatch(Medicine $medicine, string $suffix, Carbon $expiry, int $quantity, float $sellingPrice): void
+    private function priceForIndex(int $index): float
+    {
+        $price = 50 + ($index * 20);
+        if ($price > 500) {
+            $price = 500;
+        }
+
+        return (float) $price;
+    }
+
+    private function createBatch(Medicine $medicine, string $batchNumber, Carbon $expiry, int $quantity, float $sellingPrice): void
     {
         $purchasePrice = round($sellingPrice * 0.7, 2);
 
         Batch::query()->firstOrCreate(
             [
                 'medicine_id' => $medicine->id,
-                'batch_number' => $suffix,
+                'batch_number' => $batchNumber,
             ],
             [
-                'pharmacy_id' => $medicine->pharmacy_id,
+                'pharmacy_id' => $medicine->pharmacy_id ?: 1,
                 'quantity_received' => $quantity,
                 'quantity_remaining' => $quantity,
                 'purchase_price' => $purchasePrice,
                 'selling_price' => $sellingPrice,
-                'manufactured_at' => now()->subMonths(6),
-                'received_at' => now()->subMonths(1),
                 'expiry_date' => $expiry,
-                'supplier_name' => 'Nepali Supplier',
             ]
         );
     }
 }
-

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\PurchaseOrder;
 use App\Models\PurchasePayment;
 use App\Models\Supplier;
+use App\Support\CurrentPharmacy;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
@@ -12,13 +13,20 @@ class SupplierController extends Controller
 {
     public function index()
     {
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
+
         return view('suppliers.index', [
-            'rows' => Supplier::query()->orderBy('name')->get(),
+            'rows' => Supplier::query()
+                ->where('pharmacy_id', $pharmacyId)
+                ->orderBy('name')
+                ->get(),
         ]);
     }
 
     public function store(Request $request): RedirectResponse
     {
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
+
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:150'],
             'contact_person' => ['nullable', 'string', 'max:120'],
@@ -30,6 +38,7 @@ class SupplierController extends Controller
         ]);
 
         Supplier::query()->create([
+            'pharmacy_id' => $pharmacyId,
             'name' => $validated['name'],
             'contact_person' => $validated['contact_person'] ?? null,
             'phone' => $validated['phone'] ?? null,
@@ -44,14 +53,22 @@ class SupplierController extends Controller
 
     public function ledger(Supplier $supplier)
     {
+        abort_if(
+            $supplier->pharmacy_id !== app(CurrentPharmacy::class)->id(),
+            403
+        );
+
+        $pharmacyId = (int) app(CurrentPharmacy::class)->id();
         $orders = PurchaseOrder::query()
             ->where('supplier_id', $supplier->id)
+            ->where('pharmacy_id', $pharmacyId)
             ->orderByDesc('id')
             ->limit(300)
             ->get();
 
         $payments = PurchasePayment::query()
             ->where('supplier_id', $supplier->id)
+            ->where('pharmacy_id', $pharmacyId)
             ->with('purchaseOrder', 'paidBy')
             ->orderByDesc('paid_at')
             ->orderByDesc('id')

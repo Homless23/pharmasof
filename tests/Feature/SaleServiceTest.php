@@ -595,6 +595,51 @@ class SaleServiceTest extends TestCase
         $this->assertSame('completed', $sale->status);
     }
 
+    public function test_sale_number_is_unique_per_pharmacy(): void
+    {
+        $pharmacyA = Pharmacy::query()->firstOrFail();
+        $pharmacyB = Pharmacy::query()->create([
+            'name' => 'Second Pharmacy',
+            'code' => 'PHARM-2',
+            'is_active' => true,
+        ]);
+
+        $sellerA = User::query()->create([
+            'pharmacy_id' => $pharmacyA->id,
+            'name' => 'Seller A',
+            'email' => 'seller.a@test.local',
+            'password' => 'password',
+        ]);
+        $sellerB = User::query()->create([
+            'pharmacy_id' => $pharmacyB->id,
+            'name' => 'Seller B',
+            'email' => 'seller.b@test.local',
+            'password' => 'password',
+        ]);
+
+        SaleModel::query()->create([
+            'pharmacy_id' => $pharmacyA->id,
+            'sale_number' => 'SAL-00000001',
+            'sold_by' => $sellerA->id,
+            'subtotal' => 10,
+            'total_amount' => 10,
+            'status' => 'completed',
+            'sold_at' => now()->subDay(),
+        ]);
+
+        SaleModel::query()->create([
+            'pharmacy_id' => $pharmacyB->id,
+            'sale_number' => 'SAL-00000001',
+            'sold_by' => $sellerB->id,
+            'subtotal' => 20,
+            'total_amount' => 20,
+            'status' => 'completed',
+            'sold_at' => now()->subDay(),
+        ]);
+
+        $this->assertSame(2, SaleModel::query()->count());
+    }
+
     public function test_fefo_does_not_allocate_from_other_pharmacy_batches(): void
     {
         [$cashier] = $this->seedRolesAndUsers();
